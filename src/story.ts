@@ -2,18 +2,20 @@
 export type Tool = 'spyglass' | 'bell';
 export type PlaceId =
   | 'kettle' | 'ring' | 'camp' | 'sea' | 'moved'
-  | 'waterN' | 'waterS'
-  | 'skerry' | 'reef' | 'sandbar' | 'high' | 'atoll';
+  | 'skerry' | 'reef' | 'sandbar' | 'high' | 'atoll'
+  // surprises in open water: nothing on the map points to them
+  | 'bottle' | 'whale' | 'mast' | 'wake' | 'ice' | 'buoy' | 'compass' | 'weed' | 'bells' | 'lantern';
 
 export interface Place {
   x: number; y: number;
   r: number;              // coastline radius; 0 = open water
-  option: string;         // how it is offered before you go
+  option: string;         // its name while it is only a sight in the fog
   hint: string;
   core: string;           // what every boat reports
   spyglass: string;       // extra half, depends on the tool
   bell: string;
   mark: string;           // what gets written on the map
+  drift?: true;           // a surprise: only found by going there
   pace?: number;          // real trip time / promised time
 }
 
@@ -27,12 +29,13 @@ export const PLACES: Record<PlaceId, Place> = {
     x: 270, y: 300, r: 34,
     option: 'Smoke on the horizon', hint: 'Nobody lives out there, as far as we know.',
     core: 'The smoke is steam. A hot spring, on bare rock. A warm current runs away from it to the north-east, strong enough to carry a boat.',
-    spyglass: '', bell: '',
+    spyglass: 'Through the glass: a second smoke, further out, where the current goes.',
+    bell: 'Under the water: warm all the way down, and nothing grows.',
     mark: 'hot spring',
   },
   ring: {
     x: 450, y: 185, r: 40, pace: 0.75,
-    option: 'A second smoke', hint: 'Too far to row, but the warm current runs that way.',
+    option: 'A second smoke', hint: 'The warm current runs that way.',
     core: 'The current carried us the whole way. Another hot spring, and its current runs on to the east. Around the spring, someone has set a ring of stones.',
     spyglass: 'Through the glass: the stones are all the same size. Somebody chose them.',
     bell: 'Under the water: more stones, in a straight line, leading east.',
@@ -48,7 +51,7 @@ export const PLACES: Record<PlaceId, Place> = {
   },
   sea: {
     x: 520, y: 430, r: 0,
-    option: 'Open water, east', hint: 'Blank on the chart.',
+    option: '', hint: '',
     core: 'Smoke, rising straight out of open water. There is no land under it. We went around it twice.',
     spyglass: 'Through the glass: something low and dark at the foot of the smoke. It turned when we turned.',
     bell: 'Under the water: no bottom. The sea is ice cold.',
@@ -61,22 +64,6 @@ export const PLACES: Record<PlaceId, Place> = {
     spyglass: 'Through the glass: smoke again. Behind us this time, between here and home.',
     bell: 'Under the water: a rope hanging straight down, cut at the end.',
     mark: 'cork, paper',
-  },
-  waterN: {
-    x: 300, y: 110, r: 0,
-    option: 'Open water, north', hint: 'Blank on the chart.',
-    core: 'Nothing. Flat water in every direction.',
-    spyglass: 'Through the glass: more of the same.',
-    bell: 'Under the water: grey sand, a long way down.',
-    mark: 'nothing',
-  },
-  waterS: {
-    x: 420, y: 565, r: 0,
-    option: 'Open water, south', hint: 'Blank on the chart.',
-    core: 'Nothing. A slow swell and no birds.',
-    spyglass: 'Through the glass: an empty line where the sky starts.',
-    bell: 'Under the water: weed, and nothing in it.',
-    mark: 'nothing',
   },
   skerry: {
     x: 120, y: 240, r: 22,
@@ -104,7 +91,7 @@ export const PLACES: Record<PlaceId, Place> = {
   },
   high: {
     x: 620, y: 110, r: 36,
-    option: 'A tall shape, north-east', hint: 'The second spring runs partway there.',
+    option: 'A tall shape, north-east', hint: 'Tall enough to see from far away.',
     core: 'A steep island with a flat top. We climbed it.',
     spyglass: 'Through the glass: from up here you can see every island we have drawn. The grass is worn flat, as if someone sat here often.',
     bell: 'Under the water: the rock goes straight down, with a row of iron rings at the waterline.',
@@ -118,6 +105,95 @@ export const PLACES: Record<PlaceId, Place> = {
     bell: 'Under the water: an oar, with its blade painted like ours.',
     mark: 'atoll',
   },
+  bottle: {
+    x: 60, y: 130, r: 0, drift: true, option: '', hint: '',
+    core: 'A bottle, floating upright.',
+    spyglass: 'Through the glass: there is a note inside, folded small.',
+    bell: 'Under the water: it is tied to a stone. Someone wanted it to stay here.',
+    mark: 'bottle',
+  },
+  whale: {
+    x: 235, y: 165, r: 0, drift: true, option: '', hint: '',
+    core: 'A whale came up beside us, looked, and went down again.',
+    spyglass: 'Through the glass: old scars along its back, in straight rows.',
+    bell: 'Under the water: it was not alone. There were at least five.',
+    mark: 'whales',
+  },
+  mast: {
+    x: 350, y: 75, r: 0, drift: true, option: '', hint: '',
+    core: 'The top of a mast, standing out of the sea.',
+    spyglass: 'Through the glass: a scrap of flag. Not a country we know.',
+    bell: 'Under the water: the whole ship is there, upright, with its lamps in place.',
+    mark: 'mast',
+  },
+  wake: {
+    x: 490, y: 55, r: 0, drift: true, option: '', hint: '',
+    core: 'The wake of a boat, crossing ours. No boat.',
+    spyglass: 'Through the glass: the line of it bends, slowly, towards the south.',
+    bell: 'Under the water: nothing. Whatever made it was light.',
+    mark: 'a wake',
+  },
+  ice: {
+    x: 745, y: 60, r: 0, drift: true, option: '', hint: '',
+    core: 'A block of ice, blue and very old.',
+    spyglass: 'Through the glass: something dark is frozen in the middle.',
+    bell: 'Under the water: it goes down much further than it goes up.',
+    mark: 'ice',
+  },
+  buoy: {
+    x: 560, y: 245, r: 0, drift: true, option: '', hint: '',
+    core: 'A buoy, freshly painted.',
+    spyglass: 'Through the glass: a number on it. Seven.',
+    bell: 'Under the water: a new chain, going down out of sight.',
+    mark: 'buoy, no. 7',
+  },
+  compass: {
+    x: 760, y: 205, r: 0, drift: true, option: '', hint: '',
+    core: 'The compass turned all the way around, twice, and then was fine.',
+    spyglass: 'Through the glass: the sky was ordinary. We checked.',
+    bell: 'Under the water: a black slope of iron stone.',
+    mark: 'compass spins',
+  },
+  weed: {
+    x: 625, y: 400, r: 0, drift: true, option: '', hint: '',
+    core: 'A raft of weed, big enough to walk on. Crabs live on it.',
+    spyglass: 'Through the glass: the crabs have carried shells into a circle.',
+    bell: 'Under the water: roots, hanging like a forest.',
+    mark: 'weed raft',
+  },
+  bells: {
+    x: 470, y: 565, r: 0, drift: true, option: '', hint: '',
+    core: 'We heard a bell. It stopped when we stopped.',
+    spyglass: 'Through the glass: nothing that could hold a bell.',
+    bell: 'Under the water: the sound is louder down there.',
+    mark: 'a bell',
+  },
+  lantern: {
+    x: 130, y: 562, r: 0, drift: true, option: '', hint: '',
+    core: 'A paper lantern on the water, burnt out.',
+    spyglass: 'Through the glass: a row of them, drifting in from the east.',
+    bell: 'Under the water: a dozen more, sunk, all the same make.',
+    mark: 'lantern',
+  },
+};
+
+/** Open water. Every empty trip still says something about where to look next. */
+export const EMPTY = {
+  birds: { text: 'birds, to the {dir}. Birds need land.', mark: 'birds' },
+  smoke: { text: 'a thread of smoke, to the {dir}.', mark: 'smoke' },
+  nothing: { text: 'Through the glass: water, all the way around.', mark: 'nothing' },
+  plain: { text: '', mark: 'nothing' },
+  shallow: { text: 'Under the water: the bottom is close here. There must be land nearby.', mark: 'shallow' },
+  sand: { text: 'Under the water: sand, a long way down. Land is not very far.', mark: 'sand' },
+  deep: { text: 'Under the water: no bottom at all.', mark: 'deep' },
+  cold: { text: 'Under the water: the sea is much colder here than it should be.', mark: 'cold' },
+};
+export const LOG = {
+  open: ['Open water.', 'Nothing here but sea.', 'Open water, and a slow swell.'],
+  turned: 'We went as far as we could, then turned back. Open water all the way.',
+  met: 'We never got where you sent us. We ran into something first.',
+  again: 'We went back.',
+  same: 'Nothing has changed.',
 };
 
 export const MOVED_NOTE =

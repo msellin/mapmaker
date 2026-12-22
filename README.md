@@ -17,17 +17,19 @@ npm run build      # dist/index.html, one self-contained file
 
 | Address | What it does |
 |---|---|
-| `/` | Workday version: short trips at first, then 20-30 minutes each |
+| `/` | Workday version: short trips at first, then 10-30 minutes each |
 | `/?mode=short` | Every trip is short |
 | `/?dev` | Adds "Finish trip" and "Start over" buttons |
 
 The small always-on-top window needs Chrome or Edge on a computer, and an `https` or `localhost` address. Elsewhere the game works in a normal tab.
 
+To play without a server: `npm run build`, then open `dist/index.html` in a browser.
+
 ## Code map
 | File | What |
 |---|---|
 | src/story.ts | Every place, clue and word of the story |
-| src/engine.ts | Rules: where you can go, trip times, what a find changes. No drawing, no clock of its own |
+| src/engine.ts | Rules: where the boat gets to, what it finds, trip times, what a find changes. No drawing, no clock of its own |
 | src/draw.ts | The paper map |
 | src/main.ts | Buttons, saving, pop-out window |
 | src/results.ts | Turns the event log into the "Copy results" text |

@@ -4,6 +4,8 @@
 - [x] Paper map, fog, boat, moving smoke
 - [x] Small always-on-top window, saving
 - [x] Browser playthrough
+- [x] Free sailing, surprises, naming, going back (owner feedback)
+- [ ] Owner plays it, fix what feels wrong
 - [ ] Put it online (needs owner's OK)
 - [ ] 2 watched openings, fix what confuses people
 - [ ] 5 workday testers

@@ -1,15 +1,13 @@
 // The paper map. Everything is drawn in world units (800 x 600) and scaled to fit.
-import { has, options, pebbles, State } from './engine';
+import { DOCK, found, has, length, pebbles, plan, Pt, sights, State } from './engine';
 import { HOME, LAST_SMOKE, PLACES, PlaceId, WORLD } from './story';
 
 export const INK = '#3a3226', SOFT = '#8b7f69', WARM = '#a8431a', PAPER = '#f3ead3', LAND = '#eadbb4', FOG = '#d3c8ae';
 const SERIF = '"Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif';
-type Pt = { x: number; y: number };
 export interface View {
   now: number;               // ms, wall clock
-  selected: PlaceId | null;
-  choosing: boolean;
-  reveal: { id: PlaceId; p: number; moved: boolean } | null;
+  target: Pt | null;         // where the player is about to send the boat
+  reveal: { i: number; p: number; moved: boolean } | null; // voyage being drawn in
   still: boolean;            // reduced motion
 }
 
@@ -117,26 +115,59 @@ function current(g: CanvasRenderingContext2D, a: Pt, b: Pt, from: number, to: nu
   g.globalAlpha = 1;
 }
 
-const DOCK = { x: HOME.x + 66, y: HOME.y + 6 };
+function along(path: Pt[], f: number): Pt {
+  let left = length(path) * f;
+  for (let i = 1; i < path.length; i++) {
+    const p = path[i - 1], q = path[i], l = Math.hypot(q.x - p.x, q.y - p.y);
+    if (left <= l || i === path.length - 1) { const u = l ? clamp(left / l) : 0; return { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u }; }
+    left -= l;
+  }
+  return path[0];
+}
 function boatAt(s: State, now: number) {
   if (!s.trip) return { ...DOCK, left: false };
   const f = clamp((now - s.trip.start) / (s.trip.end - s.trip.start));
   if (f >= 1) return { ...DOCK, left: true };
-  const out = f < 0.5, u = ease(out ? f * 2 : 2 - f * 2), to = PLACES[s.trip.id];
-  const tx = to.x - (to.r + 22), ty = to.y + 14;
-  return { x: DOCK.x + (tx - DOCK.x) * u, y: DOCK.y + (ty - DOCK.y) * u + Math.sin(u * Math.PI) * 26, left: !out };
+  const out = f < 0.5, u = out ? f * 2 : 2 - f * 2, path = s.trip.v.path;
+  const p = along(path, u), q = along(path, clamp(u + 0.01)), east = q.x >= p.x;
+  return { x: p.x, y: p.y, left: out ? !east : east };
 }
 
-let fogLayer: HTMLCanvasElement | null = null;
-function drawFog(g: CanvasRenderingContext2D, holes: { x: number; y: number; r: number }[], t: number) {
-  // Half-size layer covering the world plus a margin, so no edge shows on wide windows.
-  const M = 400, W = (WORLD.w + 2 * M) / 2, H = (WORLD.h + 2 * M) / 2;
-  if (!fogLayer) { fogLayer = document.createElement('canvas'); fogLayer.width = W; fogLayer.height = H; }
+const M = 400, FW = (WORLD.w + 2 * M) / 2, FH = (WORLD.h + 2 * M) / 2;
+const layer = () => { const c = document.createElement('canvas'); c.width = FW; c.height = FH; return c; };
+let fogLayer: HTMLCanvasElement | null = null, clear: HTMLCanvasElement | null = null, clearKey = '';
+
+/** Everything seen so far. Redrawn only when something new is seen, so an idle map stays cheap. */
+function seen(s: State, v: View): HTMLCanvasElement {
+  const p = v.reveal ? v.reveal.p : 1;
+  const key = `${s.tester}${s.voyages.length}|${p.toFixed(3)}|${s.smoke}`;
+  if (clear && key === clearKey) return clear;
+  clear ??= layer(); clearKey = key;
+  const f = clear.getContext('2d')!;
+  f.setTransform(1, 0, 0, 1, 0, 0); f.clearRect(0, 0, FW, FH); f.setTransform(0.5, 0, 0, 0.5, M / 2, M / 2);
+  const hole = (x: number, y: number, r: number) => {
+    if (r < 2) return;
+    const b = f.createRadialGradient(x, y, r * 0.45, x, y, r);
+    b.addColorStop(0, 'rgba(0,0,0,1)'); b.addColorStop(1, 'rgba(0,0,0,0)');
+    f.fillStyle = b; f.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  hole(HOME.x, HOME.y, 165);
+  s.voyages.forEach((o, i) => {
+    const q = v.reveal?.i === i ? p : 1, sail = ease(q * 2), n = Math.ceil(length(o.path) / 34);
+    for (let j = 1; j <= n; j++) if (j / n <= sail) { const c = along(o.path, j / n); hole(c.x, c.y, 58); }
+    const e = o.path[o.path.length - 1];
+    hole(e.x, e.y, (o.find && PLACES[o.find].r ? 125 : 95) * ease((q - 0.35) * 2));
+  });
+  if (s.smoke > 0) hole(PLACES.moved.x, PLACES.moved.y, 90);
+  if (s.smoke > 1) hole(LAST_SMOKE.x, LAST_SMOKE.y, 90);
+  return clear;
+}
+function drawFog(g: CanvasRenderingContext2D, s: State, v: View, t: number) {
+  fogLayer ??= layer();
   const f = fogLayer.getContext('2d')!;
   f.setTransform(1, 0, 0, 1, 0, 0);
   f.globalCompositeOperation = 'source-over';
-  f.clearRect(0, 0, W, H);
-  f.fillStyle = FOG; f.fillRect(0, 0, W, H);
+  f.fillStyle = FOG; f.fillRect(0, 0, FW, FH);
   f.setTransform(0.5, 0, 0, 0.5, M / 2, M / 2);
   for (let i = 0; i < 16; i++) {
     const x = ((i * 271 + t * (3 + (i % 4))) % (WORLD.w + 500)) - 250, y = ((i * 167) % (WORLD.h + 200)) - 100 + Math.sin(t * 0.1 + i) * 14, r = 100 + (i % 5) * 26;
@@ -144,22 +175,27 @@ function drawFog(g: CanvasRenderingContext2D, holes: { x: number; y: number; r: 
     b.addColorStop(0, i % 2 ? 'rgba(236,228,208,.55)' : 'rgba(186,174,146,.4)'); b.addColorStop(1, 'rgba(211,200,174,0)');
     f.fillStyle = b; f.fillRect(x - r, y - r, r * 2, r * 2);
   }
+  f.setTransform(1, 0, 0, 1, 0, 0);
   f.globalCompositeOperation = 'destination-out';
-  for (const o of holes) {
-    if (o.r <= 1) continue;
-    const b = f.createRadialGradient(o.x, o.y, o.r * 0.45, o.x, o.y, o.r);
-    b.addColorStop(0, 'rgba(0,0,0,1)'); b.addColorStop(1, 'rgba(0,0,0,0)');
-    f.fillStyle = b; f.fillRect(o.x - o.r, o.y - o.r, o.r * 2, o.r * 2);
-  }
+  f.drawImage(seen(s, v), 0, 0);
   g.globalAlpha = 0.92;
   g.drawImage(fogLayer, -M, -M, WORLD.w + 2 * M, WORLD.h + 2 * M);
+  g.globalAlpha = 1;
+}
+/** Something solid in the fog, not yet visited. */
+function shape(g: CanvasRenderingContext2D, id: PlaceId, t: number) {
+  const p = PLACES[id], c = coast(id, p.r);
+  g.fillStyle = '#6d6250';
+  for (const [k, a] of [[1.5, 0.1], [1.15, 0.13], [0.8, 0.16]]) { g.globalAlpha = a + 0.02 * Math.sin(t * 0.5 + p.x); trace(g, c, p.x, p.y, k); g.fill(); }
   g.globalAlpha = 1;
 }
 
 export function draw(g: CanvasRenderingContext2D, w: number, h: number, dpr: number, s: State, v: View) {
   const { k, ox, oy } = fit(w, h);
   const t = v.still ? 0 : (v.now % 36_000_000) / 1000;
-  const at = (id: PlaceId) => (v.reveal?.id === id ? v.reveal.p : has(s, id) ? 1 : 0);
+  const known = found(s);
+  const fresh = v.reveal && !s.voyages[v.reveal.i].again ? s.voyages[v.reveal.i].find : null;
+  const at = (id: PlaceId) => (fresh === id ? clamp((v.reveal!.p - 0.3) / 0.7) : has(s, id) ? 1 : 0);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = PAPER; g.fillRect(0, 0, w, h);
   g.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
@@ -173,11 +209,6 @@ export function draw(g: CanvasRenderingContext2D, w: number, h: number, dpr: num
   }
   g.globalAlpha = 1;
 
-  const holes = [{ x: HOME.x, y: HOME.y, r: 165 }];
-  for (const { id } of s.visits) holes.push({ x: PLACES[id].x, y: PLACES[id].y, r: (PLACES[id].r ? 125 : 100) * ease(at(id) * 1.3) });
-  if (s.smoke > 0) holes.push({ x: PLACES.moved.x, y: PLACES.moved.y, r: 90 });
-  if (s.smoke > 1) holes.push({ x: LAST_SMOKE.x, y: LAST_SMOKE.y, r: 90 });
-
   // home
   island(g, 'home', HOME.x, HOME.y, HOME.r, 1);
   g.strokeStyle = INK; g.lineWidth = 2.2;
@@ -185,8 +216,9 @@ export function draw(g: CanvasRenderingContext2D, w: number, h: number, dpr: num
   for (const d of [54, 64, 73]) { g.moveTo(HOME.x + d, HOME.y + 2); g.lineTo(HOME.x + d, HOME.y + 11); }
   g.stroke();
 
-  for (const { id } of s.visits) if (PLACES[id].r) island(g, id, PLACES[id].x, PLACES[id].y, PLACES[id].r, at(id));
-  drawFog(g, holes, t);
+  for (const id of known) if (PLACES[id].r) island(g, id, PLACES[id].x, PLACES[id].y, PLACES[id].r, at(id));
+  drawFog(g, s, v, t);
+  for (const id of sights(s)) if (PLACES[id].r && !['kettle', 'ring', 'camp'].includes(id)) shape(g, id, t);
 
   const late = (id: PlaceId) => ease((at(id) - 0.6) / 0.4);
   if (has(s, 'kettle')) current(g, PLACES.kettle, PLACES.ring, 0.25, 0.72, t, late('kettle'));
@@ -211,7 +243,7 @@ export function draw(g: CanvasRenderingContext2D, w: number, h: number, dpr: num
   smoke(g, PLACES.kettle.x, near('kettle'), t, has(s, 'kettle') ? 0.55 : 1);
   if (has(s, 'kettle')) smoke(g, PLACES.ring.x, near('ring'), t + 3, has(s, 'ring') ? 0.55 : late('kettle'));
   if (has(s, 'ring')) smoke(g, PLACES.camp.x, near('camp'), t + 5, has(s, 'camp') ? 0.55 : late('ring'));
-  const go = v.reveal?.moved || v.reveal?.id === 'moved' ? ease((v.reveal.p - 0.5) * 2) : 1;
+  const go = v.reveal?.moved || fresh === 'moved' ? ease((v.reveal!.p - 0.5) * 2) : 1;
   if (has(s, 'sea')) {
     const p = PLACES.sea;
     if (s.smoke === 0) smoke(g, p.x, p.y, t, late('sea'), WARM);
@@ -223,25 +255,41 @@ export function draw(g: CanvasRenderingContext2D, w: number, h: number, dpr: num
   }
   if (s.smoke === 2) smoke(g, LAST_SMOKE.x, LAST_SMOKE.y, t, go, WARM);
 
-  for (const { id } of s.visits) {
+  // what empty water told us
+  s.voyages.forEach((o, i) => {
+    if (!o.clue) return;
+    const e = o.path[o.path.length - 1];
+    g.globalAlpha = 0.8 * (v.reveal?.i === i ? ease((v.reveal.p - 0.7) / 0.3) : 1);
+    g.strokeStyle = SOFT; g.lineWidth = 1.8; g.lineCap = 'round';
+    g.beginPath(); g.arc(e.x, e.y, 4, 0, 7); g.stroke();
+    if (o.clue.dir !== null) {
+      const c = Math.cos(o.clue.dir), n = Math.sin(o.clue.dir), x = e.x + c * 38, y = e.y + n * 38;
+      g.beginPath(); g.moveTo(e.x + c * 10, e.y + n * 10); g.lineTo(x, y);
+      for (const k of [-0.5, 0.5]) { g.moveTo(x, y); g.lineTo(x - 9 * Math.cos(o.clue.dir + k), y - 9 * Math.sin(o.clue.dir + k)); }
+      g.stroke();
+    }
+    text(g, o.clue.mark, e.x, e.y + (o.clue.dir !== null && Math.sin(o.clue.dir) > 0.3 ? -17 : 19), k, SOFT, 11);
+    g.globalAlpha = 1;
+  });
+  for (const id of known) {
     const p = PLACES[id];
     g.globalAlpha = late(id);
-    if (!p.r && id.startsWith('water')) { g.strokeStyle = SOFT; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, 5, 0, 7); g.stroke(); }
-    text(g, p.mark, p.x, p.y + p.r * 0.95 + 24, k);
+    if (p.drift) { g.fillStyle = INK; g.beginPath(); g.arc(p.x, p.y, 4, 0, 7); g.fill(); }
+    text(g, s.names[id] ?? p.mark, p.x, p.y + p.r * 0.95 + (p.r ? 24 : 20), k);
     g.globalAlpha = 1;
   }
   text(g, 'home', HOME.x, HOME.y + 62, k);
 
-  if (v.choosing) options(s).forEach((id, i) => {
-    const p = PLACES[id], on = v.selected === id;
-    if (on) {
-      g.strokeStyle = INK; g.lineWidth = 2; g.setLineDash([3, 8]);
-      g.beginPath(); g.moveTo(DOCK.x, DOCK.y); g.lineTo(p.x, p.y); g.stroke(); g.setLineDash([]);
-    }
-    const r = Math.max(15, 10 / k);
-    g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fillStyle = on ? INK : PAPER; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke();
-    g.fillStyle = on ? PAPER : INK; g.font = `600 ${r * 1.15}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ABC'[i], p.x, p.y + 1);
-  });
+  if (v.target) {
+    const r = plan(s, v.target), e = r.path[r.path.length - 1];
+    g.strokeStyle = INK; g.lineWidth = 2.4; g.lineCap = 'round'; g.setLineDash([3, 8]);
+    g.beginPath(); r.path.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.stroke();
+    if (!r.reached) { g.globalAlpha = 0.35; g.beginPath(); g.moveTo(e.x, e.y); g.lineTo(v.target.x, v.target.y); g.stroke(); g.globalAlpha = 1; }
+    g.setLineDash([]);
+    g.beginPath(); g.arc(v.target.x, v.target.y, Math.max(11, 7 / k), 0, 7); g.stroke();
+    if (r.reached) { g.fillStyle = INK; g.beginPath(); g.arc(v.target.x, v.target.y, Math.max(4, 3 / k), 0, 7); g.fill(); }
+    else { g.beginPath(); g.moveTo(e.x - 7, e.y - 7); g.lineTo(e.x + 7, e.y + 7); g.moveTo(e.x + 7, e.y - 7); g.lineTo(e.x - 7, e.y + 7); g.stroke(); }
+  }
 
   const b = boatAt(s, v.now);
   boat(g, b.x, b.y + (v.still ? 0 : Math.sin(t * 1.6) * 1.6), b.left);

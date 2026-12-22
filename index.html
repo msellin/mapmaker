@@ -31,6 +31,9 @@
       .list button { padding: 3px 10px; }
       .row { display: flex; gap: 6px; }
       .row > * { flex: 1; }
+      input { font: inherit; color: inherit; background: #fbf5e4; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; width: 100%; }
+      input:focus-visible { outline: 2px solid var(--warm); outline-offset: 1px; }
+      .row > button { text-align: center; }
       #foot { display: flex; align-items: center; gap: 14px; }
       #foot button { border: 0; padding: 2px 0; font-size: 13px; color: var(--soft); text-decoration: underline; text-underline-offset: 2px; }
       #foot .top { border: 1px solid var(--line); padding: 2px 8px; color: var(--ink); text-decoration: none; }
@@ -44,7 +47,7 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="map" role="img" aria-label="Your chart"></canvas>
+      <canvas id="map" tabindex="0" role="application" aria-label="Your chart. Arrow keys move the mark for the boat."></canvas>
       <div id="panel"><div id="body" aria-live="polite"></div><div id="foot"></div></div>
     </div>
     <p id="away">The chart is in its own window. Keep this tab open.</p>
