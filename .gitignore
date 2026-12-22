@@ -1,0 +1,5 @@
+node_modules/
+www/
+dist/
+test/.engine.cjs
+.DS_Store
