@@ -105,6 +105,46 @@ function cut(path: Pt[], at: number): Pt[] {
 }
 
 /** `leg` is where in the path the free part starts: bends go after it. */
+export interface Land extends Pt { r: number }
+export const isLand = (id: PlaceId) => PLACES[id].r > 0;
+export const LANDS: Land[] = [HOME, ...IDS.filter(isLand).map((id) => PLACES[id])];
+/** How close to the middle of an island a boat may come. */
+export const shore = (c: Land) => c.r * 1.12 + 14;
+/**
+ * The same route kept on the water: around islands on the shorter side, and stopping at the shore
+ * when it ends on one. The rules use the straight route; this is what the boat is seen to do.
+ */
+export function onWater(path: Pt[], lands: Land[]): Pt[] {
+  let pts = path;
+  for (const c of lands) {
+    const R = shore(c), inside = (p: Pt) => dist(p, c) < R - 0.01;
+    const end = pts[pts.length - 1], d = dist(end, c);
+    // Beside the shore: stay on the side that was asked for. In the middle: land where we arrive.
+    if (d < R && d > c.r * 0.5) pts = [...pts.slice(0, -1), lerp(c, end, R / d)];
+    const out: Pt[] = [pts[0]];
+    let entry: Pt | null = null;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], l = dist(a, b);
+      if (!l) continue;
+      const ux = (b.x - a.x) / l, uy = (b.y - a.y) / l, m = (c.x - a.x) * ux + (c.y - a.y) * uy;
+      const h2 = R * R - (dist(a, c) ** 2 - m * m), h = h2 > 0 ? Math.sqrt(h2) : 0;
+      const at = (n: number) => ({ x: a.x + ux * n, y: a.y + uy * n });
+      if (!entry && h && m - h >= 0 && m - h < l && m + h > 0) { entry = at(m - h); out.push(entry); }
+      if (entry && h && m + h <= l + 0.01 && !(inside(b))) {
+        const exit = at(m + h), a0 = angleTo(c, entry);
+        let turn = angleTo(c, exit) - a0;
+        if (turn > Math.PI) turn -= 2 * Math.PI; else if (turn < -Math.PI) turn += 2 * Math.PI;
+        const n = Math.ceil(Math.abs(turn) / 0.25);
+        for (let j = 1; j <= n; j++) out.push({ x: c.x + Math.cos(a0 + (turn * j) / n) * R, y: c.y + Math.sin(a0 + (turn * j) / n) * R });
+        entry = null;
+      }
+      if (!entry && !inside(b)) out.push(b);
+    }
+    pts = out;
+  }
+  return pts.map(({ x, y }) => ({ x, y }));
+}
+
 export interface Plan { path: Pt[]; leg: number; reached: boolean; currents: 0 | 1 | 2 }
 const routes = (s: State) => {
   const out: { from: Pt; via: Pt[]; range: number; currents: 0 | 1 | 2 }[] = [{ from: HOME, via: [DOCK], range: ROW, currents: 0 }];

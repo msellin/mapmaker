@@ -1,6 +1,6 @@
 import { aName, bendTo, DOCK, finished, found, isBack, Mode, needsTool, newGame, note, pencilAt, plan, promise, Pt, read, rename, rub, sawMove, scribble, send, sights, State, toolsUsed, upgrade } from './engine';
 import { draw, drawPebbles, fit, handles } from './draw';
-import { LOG, MarkKind, MARKS, MOVED_NOTE, PLACES, PlaceId, Tool, TOOLS, UNDER_DRAWING, WORLD } from './story';
+import { LOG, MarkKind, MARKS, MOVED_NOTE, HOME, PLACES, PlaceId, Tool, TOOLS, UNDER_DRAWING, WORLD } from './story';
 import { results } from './results';
 
 const q = new URLSearchParams(location.search);
@@ -152,15 +152,18 @@ function choose(out: Node[]) {
     : p.currents ? (p.currents === 1 ? 'The warm current helps. ' : 'Both warm currents help. ') + 'Drag a small circle to bend the course.'
     : 'Drag the small circle to bend the course.'));
   const need = needsTool(state), t = promise(state, target, bends);
-  if (need) {
-    const pick = (label: string, what: string, on: boolean, go: () => void) => press(el('button', { onclick: () => { go(); render(); } }, label, el('br'), el('span', { className: 'soft' }, what)), on);
-    out.push(el('div', { className: 'row' },
-      ...(Object.keys(TOOLS) as Tool[]).map((k) => pick(TOOLS[k].name, TOOLS[k].what, tool === k, () => { tool = k; leaving = false; })),
-      pick('Leave a mark', 'and see less', leaving, () => { leaving = true; tool = null; })));
-    if (leaving) out.push(el('div', { className: 'row' }, ...(Object.keys(MARKS) as MarkKind[]).map((k) => press(el('button', { onclick: () => { kind = k; render(); } }, MARKS[k].name), kind === k))));
+  if (need && !leaving) {
+    out.push(el('p', {}, 'What should the crew do there? Choose one.'));
+    const pick = (act: string, what: string, on: boolean, go: () => void) => press(el('button', { onclick: () => { go(); render(); } }, act, el('br'), el('span', { className: 'soft' }, what)), on);
+    out.push(el('div', { className: 'list' },
+      ...(Object.keys(TOOLS) as Tool[]).map((k) => pick(TOOLS[k].act, TOOLS[k].what, tool === k, () => { tool = k; })),
+      pick('Leave something behind', 'A lamp, stones or a note. Come back later and check on it.', false, () => { leaving = true; tool = null; })));
+  } else if (need) {
+    out.push(el('p', {}, 'What should the crew leave there?'));
+    out.push(el('div', { className: 'row' }, ...(Object.keys(MARKS) as MarkKind[]).map((k) => press(el('button', { onclick: () => { kind = k; render(); } }, MARKS[k].name), kind === k))));
   }
   const ready = () => !need || !!tool || (leaving && !!kind && (kind !== 'note' || !!words.trim()));
-  const label = () => !ready() ? (leaving ? (kind === 'note' ? 'Write the note first' : 'Choose what to leave') : 'Choose one to take along') : t.long ? `Send the boat, about ${Math.max(1, Math.round(t.ms / 60_000))} minutes` : 'Send the boat';
+  const label = () => !ready() ? (leaving ? (kind === 'note' ? 'Write the note first' : 'Choose what to leave') : 'Choose what to do first') : t.long ? `Send the boat, about ${Math.max(1, Math.round(t.ms / 60_000))} minutes` : 'Send the boat';
   const go = el('button', { className: 'go', disabled: !ready(), onclick: () => {
     set(send(state, target!, tool, Date.now(), bends, leaving && kind ? { kind, text: kind === 'note' ? words.trim() : '' } : null));
     clearCourse();
@@ -172,7 +175,7 @@ function choose(out: Node[]) {
     box.oninput = () => { words = box.value; go.disabled = !ready(); go.textContent = label(); };
     out.push(box);
   }
-  out.push(go);
+  out.push(leaving ? el('div', { className: 'row' }, el('button', { onclick: () => { leaving = false; kind = null; render(); } }, 'Do something else'), go) : go);
 }
 
 function openLog() {
@@ -221,9 +224,12 @@ function watch(w: Window) {
 watch(window);
 
 // ---- clicking and dragging on the map ----
+// Measured from where the map is on screen now. offsetX can lag behind after the window changes size.
+const onMap = (e: MouseEvent) => { const r = map.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 const point = (e: MouseEvent) => {
   const { k, ox, oy } = fit(map.clientWidth, map.clientHeight);
-  return { at: { x: (e.offsetX - ox) / k, y: (e.offsetY - oy) / k }, k };
+  const p = onMap(e);
+  return { at: { x: (p.x - ox) / k, y: (p.y - oy) / k }, k };
 };
 const inWorld = (p: Pt) => p.x >= 0 && p.y >= 0 && p.x <= WORLD.w && p.y <= WORLD.h;
 const reading = () => !!showing && 'i' in showing;
@@ -235,12 +241,13 @@ function hit(e: MouseEvent): { place?: PlaceId; mark?: number; at?: Pt } {
   if (mark >= 0) return { mark };
   const place = found(state).find((id) => near(PLACES[id], PLACES[id].r + 4));
   if (place) return { place };
+  if (Math.hypot(HOME.x - at.x, HOME.y - at.y) < HOME.r) return {}; // home is land, not somewhere to sail
   return !state.trip && inWorld(at) ? { at } : {};
 }
 function handleAt(e: MouseEvent) {
   if (!target || !choosing()) return undefined;
   const { at, k } = point(e);
-  return handles(plan(state, target, bends), bends).find((h) => Math.hypot(h.at.x - at.x, h.at.y - at.y) < Math.max(14, 13 / k));
+  return handles(state, plan(state, target, bends), bends).find((h) => Math.hypot(h.at.x - at.x, h.at.y - at.y) < Math.max(14, 13 / k));
 }
 function aim(at: Pt) {
   const id = sightAt(at);
@@ -267,10 +274,10 @@ function click(e: PointerEvent) {
   } else if (h.at) aim(h.at);
   else set(note(state, { k: 'nothing', t: Date.now() }));
 }
-let down: { x: number; y: number; moved: boolean; handle?: { i: number; isNew: boolean; at: Pt } } | null = null;
+let down: { x: number; y: number; moved: boolean; handle?: { i: number; isNew: boolean; from: Pt } } | null = null;
 map.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
-  down = { x: e.offsetX, y: e.offsetY, moved: false, handle: handleAt(e) };
+  down = { ...onMap(e), moved: false, handle: handleAt(e) };
   try { map.setPointerCapture(e.pointerId); } catch { /* no such pointer: dragging still works inside the map */ }
 });
 map.addEventListener('pointermove', (e) => {
@@ -280,11 +287,12 @@ map.addEventListener('pointermove', (e) => {
     return;
   }
   const start = !down.moved;
-  if (start && Math.hypot(e.offsetX - down.x, e.offsetY - down.y) < 6) return;
+  const here = onMap(e);
+  if (start && Math.hypot(here.x - down.x, here.y - down.y) < 6) return;
   down.moved = true;
   const { at } = point(e), p = { x: Math.max(0, Math.min(WORLD.w, at.x)), y: Math.max(0, Math.min(WORLD.h, at.y)) };
   if (down.handle && target) {
-    if (start && down.handle.isNew) bends = [...bends.slice(0, down.handle.i), down.handle.at, ...bends.slice(down.handle.i)];
+    if (start && down.handle.isNew) bends = [...bends.slice(0, down.handle.i), down.handle.from, ...bends.slice(down.handle.i)];
     bends = bendTo(state, target, bends, down.handle.i, p);
     map.style.cursor = 'grabbing';
   } else if (pencilOn) {

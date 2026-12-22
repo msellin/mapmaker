@@ -7,6 +7,8 @@
 - Land met on the way is found, even if you were heading somewhere else.
 - Empty water always says something. Spyglass gives the direction of the nearest unknown thing, diving bell says how near it is.
 - A dotted line shows how far the boat can get.
+- The boat never crosses land. It goes around on the shorter side and stops at the shore. The planned course only avoids land already on the chart, so it gives no island away.
+- Choices are named by what the crew does (look around, look under water, leave something), not by the tool. Owner feedback: the tool names alone meant nothing.
 - **Bend the course:** drag the small circle on the route, up to two bends, within range. Clicking a bend removes it.
 - Ten surprises in open water. Passing one leaves a "?" on the map. Nothing else points to them. One full find per trip.
 - One boat, one thing on board (chosen from the second trip on): a tool, or something to leave. Each tool tells a different true thing about a place. Everything found can be visited again with the other one.

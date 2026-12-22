@@ -207,9 +207,9 @@ export const LOG = {
 export const MOVED_NOTE =
   'On the way home we passed the place where the sea was smoking. The smoke is not there any more. It is here, closer to us.';
 
-export const TOOLS: Record<Tool, { name: string; what: string }> = {
-  spyglass: { name: 'Spyglass', what: 'on the surface' },
-  bell: { name: 'Diving bell', what: 'under water' },
+export const TOOLS: Record<Tool, { name: string; act: string; what: string }> = {
+  spyglass: { name: 'Spyglass', act: 'Look around', what: 'With a spyglass. Helps you see where to go next.' },
+  bell: { name: 'Diving bell', act: 'Look under water', what: 'With a diving bell. Finds what is hidden below.' },
 };
 
 /** Things to leave behind. Each is answered three times. The first answer could still be the sea. */

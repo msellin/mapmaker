@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { bendTo, finished, found, Leave, length, pencilAt, reach, rub, scribble, upgrade, has, IDS, isBack, newGame, pebbles, plan, promise, Pt, read, rename, sawMove, send, sights, State, toolsUsed } from '../src/engine';
+import { DOCK, LANDS, onWater, shore, bendTo, finished, found, Leave, length, pencilAt, reach, rub, scribble, upgrade, has, IDS, isBack, newGame, pebbles, plan, promise, Pt, read, rename, sawMove, send, sights, State, toolsUsed } from '../src/engine';
 import { results } from '../src/results';
 import { HOME, PLACES, PlaceId, Tool, WORLD } from '../src/story';
 
@@ -97,6 +97,17 @@ for (const id of IDS) {
 const by = go(go(n, { x: 60, y: 560 }, null), { x: 200, y: 100 }, 'bell');
 assert(by.voyages.at(-1)!.glimpsed!.includes('whale') && !has(by, 'whale') && sights(by).includes('whale'));
 assert(has(go(by, PLACES.whale, 'bell'), 'whale'));
+
+// The boat never crosses land, wherever it is sent, and ends beside the place that was asked for.
+const r9 = rng(9);
+for (let k = 0; k < 3000; k++) {
+  const raw = [DOCK, ...(k % 2 ? [PLACES.kettle] : []), ...(k % 3 ? [] : [spot(r9)]), spot(r9)], wet = onWater(raw, LANDS), end = raw.at(-1)!;
+  for (let i = 1; i < wet.length; i++) for (let f = 0; f <= 1; f += 0.1) {
+    const p = { x: wet[i - 1].x + (wet[i].x - wet[i - 1].x) * f, y: wet[i - 1].y + (wet[i].y - wet[i - 1].y) * f };
+    for (const c of LANDS) assert(Math.hypot(p.x - c.x, p.y - c.y) > c.r * 1.12, `over land in case ${k}`);
+  }
+  if (!LANDS.some((c) => Math.hypot(end.x - c.x, end.y - c.y) < shore(c))) assert.deepEqual(wet.at(-1), { x: end.x, y: end.y });
+}
 
 // Bends stay within range, and are kept on the way.
 const far = { x: 330, y: 500 }, mid = { x: 220, y: 470 };
