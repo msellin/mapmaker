@@ -5,6 +5,7 @@
 - [x] Small always-on-top window, saving
 - [x] Browser playthrough
 - [x] Free sailing, surprises, naming, going back (owner feedback)
+- [x] Revisits, visible range, gentler waits, pencil, marks, bendable routes (freedom-plan.md)
 - [ ] Owner plays it, fix what feels wrong
 - [ ] Put it online (needs owner's OK)
 - [ ] 2 watched openings, fix what confuses people

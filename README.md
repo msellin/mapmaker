@@ -17,7 +17,7 @@ npm run build      # dist/index.html, one self-contained file
 
 | Address | What it does |
 |---|---|
-| `/` | Workday version: short trips at first, then 10-30 minutes each |
+| `/` | Workday version: short trips at first, then growing to 10-30 minutes each |
 | `/?mode=short` | Every trip is short |
 | `/?dev` | Adds "Finish trip" and "Start over" buttons |
 

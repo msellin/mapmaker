@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
-import { finished, found, has, IDS, isBack, newGame, pebbles, plan, promise, Pt, read, rename, sawMove, send, sights, State, toolsUsed } from '../src/engine';
+import { bendTo, finished, found, Leave, length, pencilAt, reach, rub, scribble, upgrade, has, IDS, isBack, newGame, pebbles, plan, promise, Pt, read, rename, sawMove, send, sights, State, toolsUsed } from '../src/engine';
 import { results } from '../src/results';
 import { HOME, PLACES, PlaceId, Tool, WORLD } from '../src/story';
 
-type Bot = (s: State, rnd: () => number) => { to: Pt; tool: Tool };
+type Bot = (s: State, rnd: () => number) => { to: Pt; tool: Tool | null; bends?: Pt[]; leave?: Leave };
+const needs = (s: State) => s.voyages.length > 0;
 function rng(seed: number) { return () => ((seed = (seed * 48271) % 2147483647) / 2147483647); }
 function play(mode: 'workday' | 'short', bot: Bot, max: number, seed = 7) {
   const rnd = rng(seed);
   let now = 1_800_000_000_000, s = newGame(mode, 'bot', now), sea = 0;
   while (!finished(s) && s.voyages.length < max) {
-    const { to, tool } = bot(s, rnd), before = s;
-    s = send(s, to, tool, now);
+    const { to, tool, bends, leave } = bot(s, rnd), before = s;
+    s = send(s, to, needs(s) ? tool : null, now, bends, leave);
     assert(s.trip, 'every click on the map can be sailed to');
     assert(s.trip.end > now && Number.isFinite(s.trip.end));
     assert.equal(read(s, now), s, 'an early read does nothing');
@@ -45,7 +46,13 @@ const curious: Bot = (s, r) => {
   }
   return { to: { x: r() * WORLD.w, y: r() * WORLD.h }, tool: 'spyglass' };
 };
-const random: Bot = (_s, r) => ({ to: { x: r() * WORLD.w, y: r() * WORLD.h }, tool: tool(r) });
+const spot = (r: () => number) => ({ x: r() * WORLD.w, y: r() * WORLD.h });
+// Clicks, bends and leaves things without any sense.
+const random: Bot = (s, r) => {
+  const leave: Leave | undefined = r() < 0.3 ? { kind: (['lamp', 'stones', 'note'] as const)[Math.floor(r() * 3)], text: 'hi' } : undefined;
+  const to = s.marks.length && r() < 0.3 ? s.marks[Math.floor(r() * s.marks.length)] : spot(r);
+  return { to, tool: leave ? null : tool(r), leave, bends: r() < 0.4 ? [spot(r), spot(r)].slice(Math.floor(r() * 2)) : [] };
+};
 
 const d = play('workday', direct, 20);
 assert(finished(d.s)); assert.equal(d.s.voyages.length, 6);
@@ -77,6 +84,53 @@ assert.equal(go(s, { x: 540, y: 455 }, 'bell').voyages.at(-1)!.find, 'sea', 'a c
 // Surprises are found by going there, and never block the way to somewhere else.
 assert.equal(go(n, { x: PLACES.whale.x + 20, y: PLACES.whale.y }, null).voyages[0].find, 'whale');
 assert.equal(rename(n, 'kettle', '  Mum\'s Rock  ').names.kettle, "Mum's Rock");
+
+// Everything found can be visited again, with either tool.
+for (const id of IDS) {
+  const v = { path: [HOME, HOME], aim: HOME, find: id, again: false, met: false, turned: false, tool: null, clue: null };
+  const all: State = { ...n, smoke: 2, voyages: IDS.map((f) => ({ ...v, find: f })) };
+  const back = go(all, PLACES[id], 'bell').voyages.at(-1)!;
+  assert(back.again && back.find === id, `${id} can be visited again`);
+}
+
+// A surprise passed on the way is glimpsed, then found by going to it.
+const by = go(go(n, { x: 60, y: 560 }, null), { x: 200, y: 100 }, 'bell');
+assert(by.voyages.at(-1)!.glimpsed!.includes('whale') && !has(by, 'whale') && sights(by).includes('whale'));
+assert(has(go(by, PLACES.whale, 'bell'), 'whale'));
+
+// Bends stay within range, and are kept on the way.
+const far = { x: 330, y: 500 }, mid = { x: 220, y: 470 };
+const bent = bendTo(n, far, [mid], 0, { x: 330, y: 20 });
+assert(plan(n, far, bent).reached && length([HOME, ...bent, far]) <= reach(n)[0].r);
+assert.deepEqual(send(n, far, null, 0, bent).trip!.v.path[1], bent[0]);
+
+// Marks: one thing on board, answered three times, two logs apart, and only when someone looks.
+const lamp: Leave = { kind: 'note', text: 'Hello' }, P = { x: 200, y: 540 }, Q = { x: 60, y: 320 };
+let m = go(n, Q, null);
+assert.equal(send(m, P, 'bell', 0, [], lamp), m);
+m = rename(read(send(m, P, null, 0, [], lamp), 1e9), 'kettle', 'Mum\'s Rock');
+assert.equal(m.marks.length, 1);
+m = go(m, m.marks[0], 'bell'); assert.equal(m.marks[0].seen, 0); assert(m.voyages.at(-1)!.reply);
+m = go(go(m, PLACES.kettle, 'bell'), Q, 'bell');
+for (let k = 1; k <= 3; k++) {
+  m = go(m, m.marks[0], 'bell'); assert.equal(m.marks[0].seen, k);
+  if (k === 3) assert(m.voyages.at(-1)!.reply!.text.includes('Mum\'s Rock'));
+  m = go(go(m, Q, 'bell'), Q, 'bell');
+}
+m = go(m, m.marks[0], 'bell'); assert.equal(m.marks[0].seen, 3);
+
+// Pencil
+const pen = scribble(scribble(n, { pts: [{ x: 10, y: 10 }, { x: 90, y: 10 }], text: '' }), { pts: [{ x: 300, y: 300 }], text: 'here?' });
+assert.equal(pencilAt(pen, { x: 50, y: 14 }, 10), 0); assert.equal(pencilAt(pen, { x: 305, y: 300 }, 10), 1); assert.equal(pencilAt(pen, { x: 500, y: 500 }, 10), -1);
+assert.equal(rub(pen, 0).pencil[0].text, 'here?');
+const { marks: _m, pencil: _p, ...oldSave } = n;
+assert.deepEqual(upgrade(oldSave as State).marks, []);
+
+// Waits grow step by step.
+const waits: number[] = [];
+let w = go(go(newGame('workday', 'x', 0), PLACES.kettle, null), PLACES.ring, 'bell');
+for (let k = 0; k < 4; k++) { waits.push(Math.round(promise(w, PLACES.camp).ms / 60_000)); w = read(send(w, { x: 60, y: 560 }, 'bell', 0), 1e9); }
+assert.deepEqual(waits, [4, 10, 29, 29]);
 
 // Going back with the other tool adds the other half.
 s = go(s, PLACES.camp, 'spyglass');

@@ -16,6 +16,7 @@ export interface Place {
   bell: string;
   mark: string;           // what gets written on the map
   drift?: true;           // a surprise: only found by going there
+  later?: Record<Tool, string>; // what the tools show on a return, when the place itself has changed
   pace?: number;          // real trip time / promised time
 }
 
@@ -56,6 +57,7 @@ export const PLACES: Record<PlaceId, Place> = {
     spyglass: 'Through the glass: something low and dark at the foot of the smoke. It turned when we turned.',
     bell: 'Under the water: no bottom. The sea is ice cold.',
     mark: 'smoke, no land',
+    later: { spyglass: 'Through the glass: a scrap of burnt wood, going round and round.', bell: 'Under the water: a rope, cut clean. Something was anchored here.' },
   },
   moved: {
     x: 370, y: 455, r: 0,
@@ -64,6 +66,7 @@ export const PLACES: Record<PlaceId, Place> = {
     spyglass: 'Through the glass: smoke again. Behind us this time, between here and home.',
     bell: 'Under the water: a rope hanging straight down, cut at the end.',
     mark: 'cork, paper',
+    later: { spyglass: 'Through the glass: a thin line of ash on the water, leading towards home.', bell: 'Under the water: a small anchor, left behind. The knot is one we use ourselves.' },
   },
   skerry: {
     x: 120, y: 240, r: 22,
@@ -106,70 +109,70 @@ export const PLACES: Record<PlaceId, Place> = {
     mark: 'atoll',
   },
   bottle: {
-    x: 60, y: 130, r: 0, drift: true, option: '', hint: '',
+    x: 60, y: 130, r: 0, drift: true, option: 'something small, floating upright', hint: '',
     core: 'A bottle, floating upright.',
     spyglass: 'Through the glass: there is a note inside, folded small.',
     bell: 'Under the water: it is tied to a stone. Someone wanted it to stay here.',
     mark: 'bottle',
   },
   whale: {
-    x: 235, y: 165, r: 0, drift: true, option: '', hint: '',
+    x: 235, y: 165, r: 0, drift: true, option: 'something large that came up and went down again', hint: '',
     core: 'A whale came up beside us, looked, and went down again.',
     spyglass: 'Through the glass: old scars along its back, in straight rows.',
     bell: 'Under the water: it was not alone. There were at least five.',
     mark: 'whales',
   },
   mast: {
-    x: 350, y: 75, r: 0, drift: true, option: '', hint: '',
+    x: 350, y: 75, r: 0, drift: true, option: 'something thin, standing straight out of the sea', hint: '',
     core: 'The top of a mast, standing out of the sea.',
     spyglass: 'Through the glass: a scrap of flag. Not a country we know.',
     bell: 'Under the water: the whole ship is there, upright, with its lamps in place.',
     mark: 'mast',
   },
   wake: {
-    x: 490, y: 55, r: 0, drift: true, option: '', hint: '',
+    x: 490, y: 55, r: 0, drift: true, option: 'a line on the water, going its own way', hint: '',
     core: 'The wake of a boat, crossing ours. No boat.',
     spyglass: 'Through the glass: the line of it bends, slowly, towards the south.',
     bell: 'Under the water: nothing. Whatever made it was light.',
     mark: 'a wake',
   },
   ice: {
-    x: 745, y: 60, r: 0, drift: true, option: '', hint: '',
+    x: 745, y: 60, r: 0, drift: true, option: 'something pale, taller than the boat', hint: '',
     core: 'A block of ice, blue and very old.',
     spyglass: 'Through the glass: something dark is frozen in the middle.',
     bell: 'Under the water: it goes down much further than it goes up.',
     mark: 'ice',
   },
   buoy: {
-    x: 560, y: 245, r: 0, drift: true, option: '', hint: '',
+    x: 560, y: 245, r: 0, drift: true, option: 'a spot of fresh paint, bobbing', hint: '',
     core: 'A buoy, freshly painted.',
     spyglass: 'Through the glass: a number on it. Seven.',
     bell: 'Under the water: a new chain, going down out of sight.',
     mark: 'buoy, no. 7',
   },
   compass: {
-    x: 760, y: 205, r: 0, drift: true, option: '', hint: '',
+    x: 760, y: 205, r: 0, drift: true, option: 'a stretch where the compass would not settle', hint: '',
     core: 'The compass turned all the way around, twice, and then was fine.',
     spyglass: 'Through the glass: the sky was ordinary. We checked.',
     bell: 'Under the water: a black slope of iron stone.',
     mark: 'compass spins',
   },
   weed: {
-    x: 625, y: 400, r: 0, drift: true, option: '', hint: '',
+    x: 625, y: 400, r: 0, drift: true, option: 'something wide and green', hint: '',
     core: 'A raft of weed, big enough to walk on. Crabs live on it.',
     spyglass: 'Through the glass: the crabs have carried shells into a circle.',
     bell: 'Under the water: roots, hanging like a forest.',
     mark: 'weed raft',
   },
   bells: {
-    x: 470, y: 565, r: 0, drift: true, option: '', hint: '',
+    x: 470, y: 565, r: 0, drift: true, option: 'a sound we could not place', hint: '',
     core: 'We heard a bell. It stopped when we stopped.',
     spyglass: 'Through the glass: nothing that could hold a bell.',
     bell: 'Under the water: the sound is louder down there.',
     mark: 'a bell',
   },
   lantern: {
-    x: 130, y: 562, r: 0, drift: true, option: '', hint: '',
+    x: 130, y: 562, r: 0, drift: true, option: 'something made of paper', hint: '',
     core: 'A paper lantern on the water, burnt out.',
     spyglass: 'Through the glass: a row of them, drifting in from the east.',
     bell: 'Under the water: a dozen more, sunk, all the same make.',
@@ -194,12 +197,38 @@ export const LOG = {
   met: 'We never got where you sent us. We ran into something first.',
   again: 'We went back.',
   same: 'Nothing has changed.',
+  gone: 'We went back. The smoke is gone. It is only water now.',
+  passed: 'On the way we passed ',
+  leftLand: 'We left {it} on the shore.',
+  leftSea: 'We anchored a small float and left {it} on it.',
+  markSame: 'What we left is just as we left it.',
 };
 
 export const MOVED_NOTE =
   'On the way home we passed the place where the sea was smoking. The smoke is not there any more. It is here, closer to us.';
 
 export const TOOLS: Record<Tool, { name: string; what: string }> = {
-  spyglass: { name: 'Spyglass', what: 'what is on the surface' },
-  bell: { name: 'Diving bell', what: 'what is below it' },
+  spyglass: { name: 'Spyglass', what: 'on the surface' },
+  bell: { name: 'Diving bell', what: 'under water' },
 };
+
+/** Things to leave behind. Each is answered three times. The first answer could still be the sea. */
+export type MarkKind = 'lamp' | 'stones' | 'note';
+export const MARKS: Record<MarkKind, { name: string; yours: string; it: string; replies: [string, string, string] }> = {
+  lamp: { name: 'A lamp', yours: 'Your lamp', it: 'the lamp', replies: [
+    'The lamp we left is out. The wind, probably.',
+    'The lamp we left is burning again. Someone has filled it.',
+    'There are two lamps now. The second one is not ours.'] },
+  stones: { name: 'Three stones', yours: 'Your three stones', it: 'the stones', replies: [
+    'One of the stones we left has slipped. The swell, probably.',
+    'The stones we left are stacked again, the largest on top. No wave does that.',
+    'There are four stones now. The fourth is set apart from ours, to the {dir}.'] },
+  note: { name: 'A note', yours: 'Your note', it: 'the note', replies: [
+    'The note we left is damp and lies face down. The wind, probably.',
+    'The note we left has been folded. We did not fold it.',
+    'A second paper is tied to our note. It is a chart of these waters, in another hand.'] },
+};
+/** The other chart uses the names the player gave. */
+export const THEIR_CHART = 'One place on it is called \u201c{name}\u201d.';
+export const THEIR_CHART_PLAIN = 'Our home is on it.';
+export const UNDER_DRAWING = 'Under it, in careful letters: \u201c{name}\u201d.';

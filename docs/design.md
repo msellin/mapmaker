@@ -6,8 +6,13 @@
 - The boat can row 320 units from home. Each known current extends that. Aim too far and it goes as far as it can, then turns back.
 - Land met on the way is found, even if you were heading somewhere else.
 - Empty water always says something. Spyglass gives the direction of the nearest unknown thing, diving bell says how near it is.
-- Ten surprises in open water. Nothing on the map points to them.
-- One boat, one tool per trip (chosen from the second trip on). Each tool tells a different true thing about a place, and you can go back with the other one.
+- A dotted line shows how far the boat can get.
+- **Bend the course:** drag the small circle on the route, up to two bends, within range. Clicking a bend removes it.
+- Ten surprises in open water. Passing one leaves a "?" on the map. Nothing else points to them. One full find per trip.
+- One boat, one thing on board (chosen from the second trip on): a tool, or something to leave. Each tool tells a different true thing about a place. Everything found can be visited again with the other one.
+- **Leave a mark:** a lamp, three stones or a note. The other mapmaker answers each one three times, and each answer needs two more logs read since the last. The first answer could be the sea, the later ones could not. Passing within 70 units shows it. Never tied to the clock. The game never tries to understand a note.
+- The other chart uses a name the player gave, if there is one. So does the drawing at the end.
+- **Pencil:** write or draw anywhere, at any time, also while the boat is out. The game never says if a guess is right.
 - Players can name the places they find.
 - Trips run on real clock time. A returned boat waits forever. Nothing is lost, there are no deadlines, sounds or notifications.
 - The game never says which tool to bring.
@@ -26,9 +31,12 @@ The answer, not told in the prototype: another mapmaker is out there, charting t
 Five side islands and some of the surprises hint at the same answer. They are optional.
 
 ## Trip times (workday version)
-- Short, 8-34 s, until the ring of stones is found or seven trips are done. Then 10-30 min by distance.
+- Short, 8-34 s, until the ring of stones is found or seven trips are done. Then 2-4 min, then 5-10 min, then 10-30 min, by distance.
 - The cold trip takes 40% longer than promised, on purpose.
-- Bots: the direct route ends after 6 trips and 1.6 h at sea. A curious player who ignores the pebbles needs about 14 trips and 4.2 h, 90% within 21 trips and 7 h.
+- Bots: the direct route ends after 6 trips and 0.8 h at sea. A curious player who ignores the pebbles needs about 16 trips and 4.4 h, 90% within 26 trips and 8.1 h.
 
 ## Left out on purpose
-Ads, upgrades, several boats, residents, sound, accounts, server.
+Ads, upgrades, crafting, fuel, several boats, live steering, quest logs, percentages, residents, sound, accounts, server.
+
+## Later, if testing supports it
+The story in any order, starting trips from other islands, calling the boat home.

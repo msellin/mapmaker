@@ -15,7 +15,7 @@ Don't say it is a mystery, how long trips take, or what you hope to see. Don't r
 ## End of the day: ask with the game closed
 1. What was the last strange thing you found?
 2. What do you want to find out next?
-3. Why did you pick your last destination and tool?
+3. Why did you pick your last destination, and what you sent along?
 4. Did it ever disturb your work?
 
 Then ask them to open it once more, press **Copy results** and paste the text to you. Do this after the questions, because looking at the map answers question 1.

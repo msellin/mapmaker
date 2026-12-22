@@ -1,5 +1,5 @@
 // The paper map. Everything is drawn in world units (800 x 600) and scaled to fit.
-import { DOCK, found, has, length, pebbles, plan, Pt, sights, State } from './engine';
+import { DOCK, found, has, length, Mark, pebbles, plan, Plan, Pt, reach, sights, State } from './engine';
 import { HOME, LAST_SMOKE, PLACES, PlaceId, WORLD } from './story';
 
 export const INK = '#3a3226', SOFT = '#8b7f69', WARM = '#a8431a', PAPER = '#f3ead3', LAND = '#eadbb4', FOG = '#d3c8ae';
@@ -7,6 +7,9 @@ const SERIF = '"Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif'
 export interface View {
   now: number;               // ms, wall clock
   target: Pt | null;         // where the player is about to send the boat
+  bends: Pt[];               // corners the player put in the course
+  range: boolean;            // show how far the boat can get
+  stroke: Pt[] | null;       // pencil line being drawn right now
   reveal: { i: number; p: number; moved: boolean } | null; // voyage being drawn in
   still: boolean;            // reduced motion
 }
@@ -182,6 +185,52 @@ function drawFog(g: CanvasRenderingContext2D, s: State, v: View, t: number) {
   g.drawImage(fogLayer, -M, -M, WORLD.w + 2 * M, WORLD.h + 2 * M);
   g.globalAlpha = 1;
 }
+/** How far the boat can get: the outline of all the circles together. */
+function rangeLine(g: CanvasRenderingContext2D, s: State, k: number) {
+  const all = reach(s);
+  g.fillStyle = INK; g.globalAlpha = 0.4;
+  for (const c of all) for (let i = 0, n = Math.round(c.r / 2.2); i < n; i++) {
+    const a = (i / n) * Math.PI * 2, x = c.x + Math.cos(a) * c.r, y = c.y + Math.sin(a) * c.r;
+    if (all.some((o) => o !== c && Math.hypot(o.x - x, o.y - y) < o.r)) continue;
+    g.beginPath(); g.arc(x, y, Math.max(1.5, 0.9 / k), 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
+}
+/** Something the player left behind, and what has become of it. */
+function mark(g: CanvasRenderingContext2D, m: Mark, t: number) {
+  g.lineWidth = 1.8; g.strokeStyle = INK; g.lineCap = 'round';
+  const dot = (x: number, y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  if (m.kind === 'lamp') for (const x of m.seen > 2 ? [m.x - 7, m.x + 7] : [m.x]) {
+    if (m.seen !== 1) { g.globalAlpha = 0.22 + 0.06 * Math.sin(t * 2 + x); dot(x, m.y, 14, WARM); g.globalAlpha = 1; }
+    g.fillStyle = m.seen === 1 ? PAPER : '#e2a04a';
+    g.beginPath(); g.rect(x - 4, m.y - 5, 8, 10); g.fill(); g.stroke();
+    g.beginPath(); g.arc(x, m.y - 5, 4, Math.PI, 0); g.stroke();
+  }
+  if (m.kind === 'stones') {
+    dot(m.x - 6, m.y + 3, 4.2, INK); dot(m.x + 5, m.y + 3, 3.6, INK); dot(m.x, m.y - 4, m.seen > 1 ? 5 : 3.2, INK);
+    if (m.seen > 2) dot(m.x + 19, m.y - 1, 3.4, WARM);
+  }
+  if (m.kind === 'note') for (const d of m.seen > 2 ? [5, 0] : [0]) {
+    g.fillStyle = '#fbf5e4'; g.beginPath(); g.rect(m.x - 7 + d, m.y - 5 - d, 14, 10); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(m.x - 4 + d, m.y - 1 - d); g.lineTo(m.x + 4 + d, m.y - 1 - d); g.stroke();
+  }
+}
+const PENCIL = '#56616e';
+function pencilLine(g: CanvasRenderingContext2D, pts: Pt[]) {
+  g.strokeStyle = PENCIL; g.lineWidth = 2; g.lineCap = g.lineJoin = 'round';
+  g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.stroke();
+}
+/** Small circles on the course that can be dragged: corners already there, and places for a new one. */
+export function handles(p: Plan, bends: Pt[]): { at: Pt; i: number; isNew: boolean }[] {
+  if (!p.reached) return [];
+  const leg = p.path.slice(p.leg), out = bends.map((at, i) => ({ at, i, isNew: false }));
+  if (bends.length < 2) for (let i = 1; i < leg.length; i++) {
+    const a = leg[i - 1], b = leg[i];
+    if (Math.hypot(b.x - a.x, b.y - a.y) > 50) out.push({ at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, i: i - 1, isNew: true });
+  }
+  return out;
+}
+
 /** Something solid in the fog, not yet visited. */
 function shape(g: CanvasRenderingContext2D, id: PlaceId, t: number) {
   const p = PLACES[id], c = coast(id, p.r);
@@ -257,8 +306,8 @@ export function draw(g: CanvasRenderingContext2D, w: number, h: number, dpr: num
 
   // what empty water told us
   s.voyages.forEach((o, i) => {
-    if (!o.clue) return;
     const e = o.path[o.path.length - 1];
+    if (!o.clue || s.marks.some((m) => Math.hypot(m.x - e.x, m.y - e.y) < 30)) return;
     g.globalAlpha = 0.8 * (v.reveal?.i === i ? ease((v.reveal.p - 0.7) / 0.3) : 1);
     g.strokeStyle = SOFT; g.lineWidth = 1.8; g.lineCap = 'round';
     g.beginPath(); g.arc(e.x, e.y, 4, 0, 7); g.stroke();
@@ -280,8 +329,15 @@ export function draw(g: CanvasRenderingContext2D, w: number, h: number, dpr: num
   }
   text(g, 'home', HOME.x, HOME.y + 62, k);
 
+  // passed on the way, never seen properly
+  for (const id of sights(s)) if (PLACES[id].drift) text(g, '?', PLACES[id].x, PLACES[id].y + 6, k, INK, 20);
+  for (const m of s.marks) mark(g, m, t);
+  for (const l of s.pencil) if (l.text) text(g, l.text, l.pts[0].x, l.pts[0].y + 5, k, PENCIL, 13); else pencilLine(g, l.pts);
+  if (v.stroke) pencilLine(g, v.stroke);
+  if (v.range) rangeLine(g, s, k);
+
   if (v.target) {
-    const r = plan(s, v.target), e = r.path[r.path.length - 1];
+    const r = plan(s, v.target, v.bends), e = r.path[r.path.length - 1];
     g.strokeStyle = INK; g.lineWidth = 2.4; g.lineCap = 'round'; g.setLineDash([3, 8]);
     g.beginPath(); r.path.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.stroke();
     if (!r.reached) { g.globalAlpha = 0.35; g.beginPath(); g.moveTo(e.x, e.y); g.lineTo(v.target.x, v.target.y); g.stroke(); g.globalAlpha = 1; }
@@ -289,6 +345,11 @@ export function draw(g: CanvasRenderingContext2D, w: number, h: number, dpr: num
     g.beginPath(); g.arc(v.target.x, v.target.y, Math.max(11, 7 / k), 0, 7); g.stroke();
     if (r.reached) { g.fillStyle = INK; g.beginPath(); g.arc(v.target.x, v.target.y, Math.max(4, 3 / k), 0, 7); g.fill(); }
     else { g.beginPath(); g.moveTo(e.x - 7, e.y - 7); g.lineTo(e.x + 7, e.y + 7); g.moveTo(e.x + 7, e.y - 7); g.lineTo(e.x - 7, e.y + 7); g.stroke(); }
+  }
+
+  if (v.target) for (const h of handles(plan(s, v.target, v.bends), v.bends)) {
+    g.fillStyle = h.isNew ? PAPER : INK; g.strokeStyle = INK; g.lineWidth = 1.8;
+    g.beginPath(); g.arc(h.at.x, h.at.y, Math.max(6, 4 / k), 0, 7); g.fill(); g.stroke();
   }
 
   const b = boatAt(s, v.now);

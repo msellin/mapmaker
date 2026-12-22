@@ -17,3 +17,6 @@
 
 ## Next
 Owner plays the free-sailing version, and may bring ideas from another AI. Then: put it online, find 7 testers, follow docs/test-day.md.
+
+## 2026-12-22, freedom build
+Steps 0-3 of freedom-plan.md are built. Next: the owner plays, then says what they tried and could not do. Old saves still load. Not tested: a real long trip, Edge, Windows, touch, the small window with dragging.
